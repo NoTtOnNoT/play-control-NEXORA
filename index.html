@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="th">
+    <head>
+        <meta charset="UTF-8">
+        <title>Drama Control Panel</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <script src="/socket.io/socket.io.js"></script>
+        <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #121212; color: white; padding: 10px; text-align: center; }
+        .section { background: #1e1e1e; padding: 15px; border-radius: 15px; margin-bottom: 15px; border: 1px solid #333; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .sticky-control {
+            position: -webkit-sticky;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+            border-bottom: 2px solid #bb86fc;
+        }
+/* ขยายขนาดแถบและปุ่มเลื่อนให้ใหญ่สะใจ */
+input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 40px; /* เพิ่มความสูงพื้นที่สัมผัส */
+    background: transparent;
+    cursor: pointer;
+}
+
+/* ปุ่มเลื่อน (Thumb) สำหรับ Chrome, Safari, Edge */
+input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 30px; /* ปุ่มใหญ่ขึ้น */
+    width: 30px;
+    border-radius: 50%;
+    background: #bb86fc; /* สีม่วงเด่นๆ */
+    margin-top: -12px;
+    border: 2px solid #fff;
+    box-shadow: 0 0 10px rgba(0,0,0,0.5);
+}
+
+/* แถบทางเดิน (Track) */
+input[type=range]::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 8px;
+    background: #444;
+    border-radius: 4px;
+}
+
+/* ปรับหน้าตาปุ่มหยุดและเล่นให้เท่ากัน */
+.btn-control-main {
+    padding: 18px 5px !important; /* ใหญ่ขึ้นกดง่าย */
+    font-size: 16px !important;
+}
+
+/* ปรับปุ่ม Stop ให้เล็กลงเพื่อวางคู่กันได้ */
+.btn-stop-inline { 
+    background: #ffffff; 
+    color: #000; 
+    font-size: 14px; 
+    padding: 15px 5px; 
+}
+/* จัดแถวปุ่ม Boost ให้เรียงกัน 3 ปุ่ม */
+.boost-row {
+    display: flex;
+    justify-content: space-between; /* กระจายปุ่มให้เต็มความกว้าง */
+    gap: 8px; /* ระยะห่างระหว่างปุ่ม */
+}
+
+.btn-boost-mini {
+    flex: 1; /* ให้ทุกปุ่มกว้างเท่ากัน */
+    padding: 8px 2px !important; /* ลดความสูงลง */
+    font-size: 12px !important; /* ตัวอักษรเล็กลง */
+    background: #444;
+    color: #fff;
+    border: 1px solid #666;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+/* เมื่อปุ่มถูกเลือก (Active) */
+.btn-boost-mini.active {
+    border: 2px solid white;
+    box-shadow: 0 0 10px rgba(255, 82, 82, 0.5);
+    transform: scale(1.05);
+}
+
+/* คอนเทนเนอร์แบบจิ๋ว */
+.vol-container.mini {
+    padding: 5px 10px !important; /* ลดความหนา */
+    margin-bottom: 5px !important;
+}
+
+/* จัด Label กับ % ให้อยู่คนละฝั่ง บรรทัดเดียวกัน */
+.vol-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px; /* ขนาดตัวอักษรเล็กลง */
+    margin-bottom: -5px; /* ดึงแถบเลื่อนให้ใกล้ตัวหนังสือมากขึ้น */
+    color: #ccc;
+}
+
+/* ปรับความสูงของ Input Range ให้ผอมลง */
+.vol-container.mini input[type=range] {
+    height: 25px; /* จากเดิม 40px */
+}
+
+/* ปรับปุ่มเลื่อน (Thumb) ให้เล็กลงนิดหน่อยเพื่อให้ดูสมดุล */
+.vol-container.mini input[type=range]::-webkit-slider-thumb {
+    height: 20px; 
+    width: 20px;
+    margin-top: -7px; /* จัดตำแหน่งใหม่ให้ตรงกลางแถบที่ผอมลง */
+}
+
+/* แถบวิ่ง (Track) ให้เล็กลง */
+.vol-container.mini input[type=range]::-webkit-slider-runnable-track {
+    height: 6px;
+}
+        
+        button { padding: 15px 5px; border-radius: 8px; border: none; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.2s; }
+        button:active { transform: scale(0.95); opacity: 0.8; }
+        
+        .btn-bgm { background: #03dac6; color: black; }
+        .btn-sfx { background: #cf6679; color: white; }
+        .btn-stop { background: #ffffff; color: #000; width: 100%; margin-top: 15px; font-size: 18px; padding: 20px; }
+
+        .vol-container { padding: 10px; background: #2c2c2c; border-radius: 10px; margin-bottom: 10px; }
+        input[type=range] { width: 100%; cursor: pointer; }
+        
+        h3 { color: #bb86fc; font-size: 18px; margin-top: 0; border-bottom: 1px solid #333; padding-bottom: 8px; margin-bottom: 15px; }
+
+        /* ส่วนควบคุม BGM (Section แรกๆ) ให้เป็น 2 คอลัมน์ปกติ */
+.grid { 
+    display: grid; 
+    grid-template-columns: 1fr 1fr; 
+    gap: 10px; 
+}
+
+/* เจาะจงเฉพาะ Section ที่เป็น SFX ให้เป็น 3 คอลัมน์ */
+/* เราจะใช้ Selector ที่มองหา Section สุดท้าย หรือมองหาปุ่ม .btn-sfx */
+.section:has(.btn-sfx) .grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px;
+}
+
+/* ปรับขนาดปุ่ม SFX ให้พอดีกับช่องที่เล็กลง */
+.btn-sfx { 
+    background: #cf6679; 
+    color: white; 
+    padding: 12px 2px !important; 
+    font-size: 12px !important; /* ลดขนาดตัวอักษรเพื่อไม่ให้ล้นแถว */
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.btn-vol-mobile {
+    padding: 15px 25px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 10px;
+    border: none;
+    margin: 5px;
+    background: #4caf50;
+    color: white;
+    touch-action: manipulation; /* ป้องกันการซูมเมื่อกดรัวๆ */
+}
+/* ปุ่มเปิด/ปิดแผงควบคุม */
+#toggle-float-btn {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: #6200ee;
+    color: white;
+    border: none;
+    font-size: 24px;
+    z-index: 1001;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+}
+
+/* แผงควบคุมลอยด้านล่าง */
+#floating-vol-panel {
+    position: fixed;
+    bottom: 80px;
+    right: 20px;
+    background: rgba(30, 30, 30, 0.95);
+    padding: 15px;
+    border-radius: 15px;
+    border: 1px solid #444;
+    z-index: 1000;
+    transition: all 0.3s ease;
+    box-shadow: 0 -5px 15px rgba(0,0,0,0.5);
+}
+
+#floating-vol-panel.hidden {
+    opacity: 0;
+    transform: translateY(20px);
+    pointer-events: none;
+}
+
+.float-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.float-buttons {
+    display: flex;
+    gap: 10px;
+}
+
+.btn-vol-adj {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    border: none;
+    font-size: 24px;
+    color: white;
+    cursor: pointer;
+}
+
+.btn-vol-adj.plus { background: #4caf50; }
+.btn-vol-adj.minus { background: #f44336; }
+
+.btn-vol-adj:active { transform: scale(0.9); }
+    </style>
+    </head>
+    <body>
+
+        <div class="section sticky-control">
+            <h3>🎚 Volume Control</h3>
+            <div class="vol-container mini">
+                <div class="vol-label-row">
+                    <label>Master</label>
+                    <span><span id="vol-master-num">100</span>%</span>
+                </div>
+                <input type="range" min="0" max="1" step="0.01" value="1"
+                    oninput="updateVolume('master', this.value)">
+            </div>
+
+            <div class="grid">
+                <div class="vol-container mini">
+                    <div class="vol-label-row">
+                        <label>BGM</label>
+                        <span><span id="vol-bgm-num">100</span>%</span>
+                    </div>
+                    <input type="range" min="0" max="1" step="0.01" value="1"
+                        oninput="updateVolume('bgm', this.value)">
+                </div>
+                <div class="vol-container mini">
+                    <div class="vol-label-row">
+                        <label>SFX</label>
+                        <span><span id="vol-sfx-num">100</span>%</span>
+                    </div>
+                    <input type="range" min="0" max="1" step="0.01" value="1"
+                        oninput="updateVolume('sfx', this.value)">
+                </div>
+            </div>
+
+            <div class="vol-container"
+                style="margin-top:10px; border: 1px solid #ff5252; padding: 10px;">
+                <p
+                    style="margin:0 0 8px 0; color:#ff5252; font-size: 12px; font-weight: bold;">🔥
+                    GRIT BOOST (เพิ่มเสียงขั้นสุดยอด)</p>
+                <div class="boost-row">
+                    <button class="btn-boost-mini active"
+                        onclick="setBoost(1, this)">1x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(2, this)"
+                        style="background:#ffc164; color:#000;">2x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(3, this)"
+                        style="background:#ff9900; color:#000;">3x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(5, this)"
+                        style="background:#ff5252; color:#fff;">5x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(10, this)"
+                        style="background:#d32f2f; color:#fff;">10x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(15, this)"
+                        style="background:#d32f2f; color:#fff;">15x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(20, this)"
+                        style="background:#d32f2f; color:#fff;">20x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(25, this)"
+                        style="background:#d32f2f; color:#fff;">25x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(30, this)"
+                        style="background:#d32f2f; color:#fff;">30x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(50, this)"
+                        style="background:#d32f2f; color:#fff;">50x</button>
+                    <button class="btn-boost-mini" onclick="setBoost(100, this)"
+                        style="background:#d32f2f; color:#fff;">100x</button>
+                </div>
+            </div>
+
+            <div class="grid" style="margin-top: 10px;">
+                <button id="btn-toggle-bgm"
+                    style="background: #ffb74d; color: black;"
+                    onclick="toggleBGM()">
+                    ⏸ PAUSE BGM
+                </button>
+                <button class="btn-stop"
+                    style="margin-top: 0; padding: 15px 5px; font-size: 14px;"
+                    onclick="sendCommand('stop-all')">
+                    ⏹ STOP ALL
+                </button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>🎭 เพลงประกอบ (BGM) / SFX</h3>
+            <div class="grid">
+                <button class="btn-bgm" onclick="sendSound('track1')">1.
+                    เดินเข้า</button>
+                <button class="btn-bgm" onclick="sendSound('track2')">2.
+                    เดินออก</button>
+            </div>
+        </div>
+
+        <div style="display:none">
+            <audio id="track1" src="sounds/1.เดินเข้า.mov"
+                preload="auto"></audio>
+            <audio id="track2" src="sounds/2.เดินออก.mov"
+                preload="auto"></audio>
+        </div>
+        <button id="toggle-float-btn" onclick="toggleFloatPanel()">🔊</button>
+
+        <div id="floating-vol-panel" class="hidden">
+            <div class="float-content">
+                <span style="font-size: 12px; color: #fff;">BGM: <span
+                        id="vol-bgm-num-float">100</span>%</span>
+                <div class="float-buttons">
+                    <button class="btn-vol-adj minus"
+                        onclick="adjustBGM(-0.02)">➖</button>
+                    <button class="btn-vol-adj plus"
+                        onclick="adjustBGM(0.02)">➕</button>
+                </div>
+            </div>
+        </div>
+        <script>
+        const socket = io();
+const allAudios = document.querySelectorAll('audio');
+let currentBGMId = null;
+
+// เพิ่มต่อจากตัวแปรเดิม
+const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+const gainNodes = {}; // เก็บตัวขยายเสียงแยกแต่ละไฟล์
+const audioSources = {}; // เก็บ Source ของแต่ละไฟล์
+let boostLevel = 1; // ปรับค่านี้เพื่อบูสต์เสียง (1 = ปกติ, 2 = ดังขึ้นเท่าตัว, 3 = ดังมาก)
+
+// เก็บค่าระดับเสียงแยกกัน
+let volumes = {
+    master: 1,
+    bgm: 1,
+    sfx: 1
+};
+
+const fadeIntervals = {};
+
+function sendSound(id) { socket.emit('play-sound', id); }
+function sendCommand(cmd) { socket.emit('control-cmd', cmd); }
+
+// ฟังก์ชันส่งค่าการปรับเสียงแยกประเภท
+function updateAllVolumes() {
+    allAudios.forEach(a => {
+        a.volume = 1; 
+
+        if (!a.paused && gainNodes[a.id]) {
+            // สำคัญ: ถ้าเพลงนี้กำลังถูก Fade Out (ไม่ใช่ currentBGMId) ให้ข้ามไปเลย
+            // เพื่อไม่ให้เสียงที่กำลังจะดับ ถูกดึงกลับมาดังตอนเรากด + หรือ -
+            if (a.id.startsWith('track') && a.id !== currentBGMId) {
+                return; 
+            }
+
+            const multiplier = a.id.startsWith('track') ? volumes.bgm : volumes.sfx;
+            const finalGain = volumes.master * multiplier * boostLevel;
+            
+            // ใช้ setTargetAtTime แทนการกำหนดค่าตรงๆ เพื่อความนุ่มนวล
+            gainNodes[a.id].gain.setTargetAtTime(finalGain, audioContext.currentTime, 0.01);
+        }
+    });
+}
+
+socket.on('do-play', (nextId) => {
+    const nextAudio = document.getElementById(nextId);
+    if (!nextAudio) return;
+
+    // เตรียมระบบ Web Audio API สำหรับไฟล์นี้ถ้ายังไม่มี
+    if (!gainNodes[nextId]) {
+        const source = audioContext.createMediaElementSource(nextAudio);
+        const gainNode = audioContext.createGain();
+        source.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        gainNodes[nextId] = gainNode;
+        audioSources[nextId] = source;
+    }
+
+    // ต้อง Resume Context (นโยบายความปลอดภัยเบราว์เซอร์)
+    if (audioContext.state === 'suspended') {
+        audioContext.resume();
+    }
+
+    if (nextId.startsWith('track')) {
+        if (currentBGMId && currentBGMId !== nextId) {
+            fadeOutAndStop(currentBGMId);
+        }
+        fadeInAndPlay(nextId);
+        currentBGMId = nextId;
+    } else {
+        // SFX เล่นพร้อม Boost
+        gainNodes[nextId].gain.value = volumes.master * volumes.sfx * boostLevel;
+        nextAudio.currentTime = 0;
+        nextAudio.play();
+    }
+});
+
+window.addEventListener('keydown', (event) => {
+    const key = event.key;
+
+    if (key === '+' || key === 'Add') {
+        updateVolume('bgm', Math.min(volumes.bgm + 0.01, 1));
+    } 
+    else if (key === '-' || key === 'Subtract') {
+        updateVolume('bgm', Math.max(volumes.bgm - 0.01, 0));
+    }
+    // กดปุ่มดอกจัน (*) เพื่อหยุดทั้งหมดแบบนุ่มนวล
+    else if (key === '*') {
+        sendCommand('stop-all');
+    }
+    // กดปุ่ม Divide (/) เพื่อพักเพลงหรือเล่นต่อ
+    else if (key === '/') {
+        toggleBGM();
+    }
+});
+
+function fadeOutAndStop(id) {
+    const audio = document.getElementById(id);
+    const gainNode = gainNodes[id];
+    if (!audio || !gainNode) return;
+
+    // ถ้าเป็นเพลงที่กำลังเล่นอยู่ ให้ปลดล็อคสถานะปัจจุบันทันที
+    if (id === currentBGMId) {
+        currentBGMId = null; 
+    }
+
+    gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+    gainNode.gain.setValueAtTime(gainNode.gain.value, audioContext.currentTime);
+    gainNode.gain.setTargetAtTime(0, audioContext.currentTime, 0.8); // ค่อยๆ เงียบ
+
+    setTimeout(() => {
+        // ตรวจสอบว่าหลังจาก 2.5 วินาที เพลงยังไม่ได้ถูกสั่งเล่นใหม่
+        if (currentBGMId !== id) {
+            audio.pause();
+            audio.currentTime = 0;
+        }
+    }, 2500); 
+}
+
+// แก้ไขฟังก์ชัน fadeInAndPlay ให้ไวกว่าเดิม
+function fadeInAndPlay(id) {
+    const audio = document.getElementById(id);
+    const gainNode = gainNodes[id];
+    if (!audio || !gainNode) return;
+
+    // เคลียร์ค่า Fade เก่า
+    gainNode.gain.cancelScheduledValues(audioContext.currentTime);
+    
+    audio.volume = 1; 
+    gainNode.gain.setValueAtTime(0, audioContext.currentTime); // เริ่มที่ศูนย์
+    audio.play();
+
+    const multiplier = id.startsWith('track') ? volumes.bgm : volumes.sfx;
+    const targetVol = volumes.master * multiplier * boostLevel;
+
+    // 1.0 คือค่าความช้าในการดังขึ้น (สูง = ช้ามาก / ต่ำ = ดังเร็ว)
+    // ผมปรับเป็น 1.0 เพื่อให้ฟีลเหมือนเพลงค่อยๆ ลอยขึ้นมานุ่มๆ
+    gainNode.gain.setTargetAtTime(targetVol, audioContext.currentTime, 1.0);
+}
+
+// รับคำสั่งปรับเสียงจาก Server
+socket.on('do-volume', (data) => {
+    // 1. ตรวจสอบว่าเป็นข้อมูลการ Boost หรือไม่
+    if (data.type === 'boost') {
+        boostLevel = parseFloat(data.val);
+        
+        // อัปเดตไฮไลท์ปุ่มบนหน้าจอให้ตรงกัน (เลือกปุ่มที่มีเลขตรงกับค่า boost)
+        document.querySelectorAll('.btn-boost-mini').forEach(b => {
+            b.classList.remove('active');
+            // เทียบตัวเลขในปุ่ม (เช่น "15x") กับค่า boostLevel
+            if (parseFloat(b.innerText) === boostLevel) {
+                b.classList.add('active');
+            }
+        });
+    } else {
+        // อัปเดตค่าตัวแปร volumes ปกติ (master, bgm, sfx)
+        volumes[data.type] = parseFloat(data.val);
+        
+        // อัปเดตตัวเลขเปอร์เซ็นต์บนหน้าจอ
+        const label = document.getElementById(`vol-${data.type}-num`);
+        if (label) label.innerText = Math.round(data.val * 100);
+    }
+    
+    // 2. ปรับเสียงทุกตัวที่กำลังเล่นอยู่ (เรียกฟังก์ชันเดิมที่คุณมี)
+    updateAllVolumes();
+    
+    console.log(`อัปเดต ${data.type} เป็น: ${data.val} (Boost ปัจจุบัน: ${boostLevel})`);
+});
+
+// จัดการคำสั่งควบคุม (Stop / Pause / Resume)
+socket.on('do-control', (cmd) => {
+    if (cmd === 'stop-all') {
+        allAudios.forEach(a => {
+            clearInterval(fadeIntervals[a.id]);
+            if (gainNodes[a.id]) gainNodes[a.id].gain.value = 0; // รีเซ็ต Gain เป็น 0
+            a.pause();
+            a.currentTime = 0;
+        });
+        currentBGMId = null;
+    } 
+    else if (cmd === 'pause-bgm') {
+        if (currentBGMId) {
+            const audio = document.getElementById(currentBGMId);
+            if (audio) audio.pause();
+        }
+    } 
+    else if (cmd === 'resume-bgm') {
+        if (currentBGMId) {
+            const audio = document.getElementById(currentBGMId);
+            // ตรวจสอบว่า AudioContext ยังทำงานอยู่หรือไม่
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+            if (audio) audio.play().catch(e => console.log("ต้องคลิกหน้าจอก่อนเพื่อเล่นต่อ"));
+        }
+    }
+});
+// 1. เพิ่มฟังก์ชันสลับสถานะ
+function toggleBGM() {
+    if (!currentBGMId) return;
+    const audio = document.getElementById(currentBGMId);
+    
+    if (audio.paused) {
+        sendCommand('resume-bgm');
+    } else {
+        sendCommand('pause-bgm');
+    }
+}
+
+// 2. อัปเดตข้อความบนปุ่มเมื่อมีการสั่งงาน (ใส่เพิ่มใน socket.on('do-control', ...))
+socket.on('do-control', (cmd) => {
+    const btn = document.getElementById('btn-toggle-bgm');
+    
+    if (cmd === 'stop-all') {
+        allAudios.forEach(a => {
+            if (!a.paused) {
+                fadeOutAndStop(a.id); // เปลี่ยนจากหยุดทันที เป็นค่อยๆ เบาลง
+            }
+        });
+        currentBGMId = null;
+        if (btn) btn.innerHTML = "⏸ PAUSE / ▶️ RESUME BGM";
+    }
+    else if (cmd === 'pause-bgm') {
+        if (currentBGMId) {
+            const audio = document.getElementById(currentBGMId);
+            if (audio) {
+                audio.pause();
+                if (btn) btn.innerHTML = "▶️ RESUME (เล่นต่อ)"; // เปลี่ยนเป็นชื่อเล่นต่อ
+                btn.style.background = "#81c784"; // เปลี่ยนสีเป็นสีเขียว
+            }
+        }
+    } 
+    else if (cmd === 'resume-bgm') {
+        if (currentBGMId) {
+            const audio = document.getElementById(currentBGMId);
+            if (audioContext.state === 'suspended') audioContext.resume();
+            if (audio) {
+                audio.play();
+                if (btn) btn.innerHTML = "⏸ PAUSE (พักเพลง)"; // เปลี่ยนเป็นชื่อพักเพลง
+                btn.style.background = "#ffb74d"; // เปลี่ยนสีเป็นสีส้ม
+            }
+        }
+    }
+});
+
+// 3. เพิ่มเติม: เมื่อกดเล่นเพลงใหม่ ให้ปุ่มกลับมาเป็นคำว่า Pause
+socket.on('do-play', (nextId) => {
+    // ... (โค้ดเดิมของคุณ) ...
+    if (nextId.startsWith('track')) {
+        const btn = document.getElementById('btn-toggle-bgm');
+        if (btn) {
+            btn.innerHTML = "⏸ PAUSE (พักเพลง)";
+            btn.style.background = "#ffb74d";
+        }
+    }
+});
+// ฟังก์ชันปรับระดับการ Boost (ความดังพิเศษ)
+function setBoost(level, btn) {
+    boostLevel = level;
+    
+    // ไฮไลท์ปุ่มเครื่องตัวเอง
+    document.querySelectorAll('.btn-boost-mini').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    // สั่งให้เครื่องอื่นเปลี่ยนตาม (สำคัญมาก!)
+    socket.emit('volume-set', { type: 'boost', val: level });
+
+    // อัปเดตเสียงเครื่องตัวเองทันที
+    updateAllVolumes(); 
+}
+
+
+function updateVolume(type, val) {
+    volumes[type] = parseFloat(val);
+    
+    // อัปเดตตัวเลขเปอร์เซ็นต์บนหน้าจอ
+    const numLabel = document.getElementById(`vol-${type}-num`);
+    if (numLabel) numLabel.innerText = Math.round(val * 100);
+    
+    // อัปเดตตัว Slider (Input Range) ให้ขยับตาม
+    const slider = document.getElementById(`vol-${type}`);
+    if (slider) slider.value = val; 
+
+    // อัปเดตเสียงเครื่องตัวเอง
+    updateAllVolumes();
+    
+    // ส่งไปบอกเครื่องอื่น
+    socket.emit('volume-set', { type, val });
+}
+
+// ตัวอย่าง: ถ้ากดค้างที่ปุ่ม Toggle BGM จะเป็นการ Reset เสียงเป็น 100%
+let holdTimer;
+const toggleBtn = document.getElementById('btn-toggle-bgm');
+
+if (toggleBtn) {
+    toggleBtn.addEventListener('touchstart', () => {
+        holdTimer = setTimeout(() => {
+            updateVolume('bgm', 1.0);
+            alert("BGM Reset to 100%");
+        }, 1000); // กดค้าง 1 วินาที
+    });
+
+    toggleBtn.addEventListener('touchend', () => {
+        clearTimeout(holdTimer);
+    });
+}
+// ฟังก์ชัน เปิด/ปิด แผงควบคุม
+function toggleFloatPanel() {
+    const panel = document.getElementById('floating-vol-panel');
+    const btn = document.getElementById('toggle-float-btn');
+    
+    if (panel.classList.contains('hidden')) {
+        panel.classList.remove('hidden');
+        btn.innerHTML = "❌"; // เปลี่ยนไอคอนเมื่อเปิด
+    } else {
+        panel.classList.add('hidden');
+        btn.innerHTML = "🔊"; // เปลี่ยนไอคอนเมื่อปิด
+    }
+}
+
+// ฟังก์ชันปรับเสียง BGM
+// ฟังก์ชันปรับเสียง BGM สำหรับปุ่มบนหน้าจอ
+function adjustBGM(amount) {
+    // ปรับให้ละเอียดขึ้นเป็นทีละ 0.02 (2%)
+    let nextVol = Math.max(0, Math.min(1, volumes.bgm + amount));
+    updateVolume('bgm', nextVol);
+    
+    // อัปเดตตัวเลขในแผงลอย
+    const floatLabel = document.getElementById('vol-bgm-num-float');
+    if (floatLabel) floatLabel.innerText = Math.round(nextVol * 100);
+}
+
+// ปรับปรุงฟังก์ชัน updateVolume เดิมให้ไปอัปเดตตัวเลขในแผงลอยด้วย
+const originalUpdateVolume = updateVolume;
+updateVolume = function(type, val) {
+    originalUpdateVolume(type, val);
+    if (type === 'bgm') {
+        const floatLabel = document.getElementById('vol-bgm-num-float');
+        if (floatLabel) floatLabel.innerText = Math.round(val * 100);
+    }
+};
+    </script>
+    </body>
+</html>
